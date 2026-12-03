@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strappo, laboratorio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: giocoso e manuale, un banco di lavoro da laboratorio
+   IDEA: il tavolo su cui si strappano cartoncini colorati
+   PICTURE: il foglio stesso, a tutto schermo, che si strappa sotto il mouse
+   COLOUR and TYPE: piano di lavoro neutro, cartoncini saturi; Instrument Sans
+   LAYOUT: tela piena, barra strumenti in alto, dock dei fogli in basso */
+:root{color-scheme:light dark;--ui:light-dark(#fffdf9,#26241f);--ink:light-dark(#1d1b18,#f3efe7);--mute:light-dark(#6d675d,#aaa395);--line:light-dark(#e3ddd1,#3a372f);--acc:#e8432e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden}
+body{background:#e7e2d8;color:var(--ink);font:15px/1.4 "Instrument Sans",system-ui,sans-serif;-webkit-user-select:none;user-select:none}
+#board{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair;display:block}
+#board.move{cursor:grab}#board.grabbing{cursor:grabbing}
+.bar{position:fixed;z-index:2;display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--ui);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 6px 24px rgba(40,30,15,.12)}
+.top{top:12px;left:12px;right:12px;justify-content:space-between}
+.brand{display:flex;align-items:baseline;gap:8px;padding:0 8px;font-weight:700;font-size:19px;letter-spacing:-.01em}
+.brand span{font-weight:400;font-size:13px;color:var(--mute)}
+.grp{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+button,.btn{font:inherit;color:inherit;background:transparent;border:0;border-radius:10px;min-height:40px;min-width:40px;padding:0 12px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button:hover{background:light-dark(#f1ece2,#322f28)}
+button:focus-visible,input:focus-visible+span{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default;background:transparent}
+.seg{display:flex;background:light-dark(#f1ece2,#1c1a16);border-radius:12px;padding:3px}
+.seg button{min-height:36px;font-weight:600}
+.seg button.on{background:var(--ink);color:var(--ui)}
+kbd{font:500 11px/1 inherit;opacity:.55;border:1px solid currentColor;border-radius:4px;padding:2px 4px}
+.seg button.on kbd{opacity:.7}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sep{width:1px;height:24px;background:var(--line);margin:0 2px}
+.primary{background:var(--ink);color:var(--ui);font-weight:600}
+.primary:hover{background:var(--ink);opacity:.9}
+.dock{bottom:12px;left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);justify-content:center;padding:8px 10px}
+.lbl{font-size:13px;color:var(--mute);padding:0 4px}
+.chips button{min-height:34px;font-size:13px;padding:0 10px;border:1px solid var(--line)}
+.chips button.on{border-color:var(--ink);font-weight:600}
+.sw{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sw button{width:34px;height:34px;min-width:0;min-height:0;padding:0;border-radius:6px;box-shadow:0 1px 0 rgba(0,0,0,.15),inset 0 0 0 1px rgba(0,0,0,.08);transition:transform .12s}
+.sw button:hover{transform:translateY(-3px) rotate(-3deg)}
+.pick{position:relative;width:34px;height:34px;border-radius:6px;overflow:hidden;cursor:pointer;background:conic-gradient(#e8432e,#f5c518,#2e9e5b,#1f5fbf,#7a4fb5,#e8432e)}
+.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
+#selbar{bottom:110px;left:50%;transform:translateX(-50%);flex-wrap:nowrap}
+#selbar[hidden],#hint[hidden],#modal[hidden]{display:none}
+#hint{position:fixed;z-index:1;left:50%;top:84px;transform:translateX(-50%);background:var(--ink);color:var(--ui);padding:9px 14px;border-radius:999px;font-size:14px;pointer-events:none;max-width:calc(100% - 24px);text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.18)}
+#toast{position:fixed;z-index:5;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--ui);padding:8px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.show{opacity:1}
+#modal{position:fixed;inset:0;z-index:6;background:rgba(20,18,15,.55);display:grid;place-items:center;padding:20px}
+#modal .box{background:var(--ui);border-radius:16px;padding:16px;max-width:min(720px,100%);max-height:100%;display:flex;flex-direction:column;gap:12px}
+#modal img{max-width:100%;max-height:60vh;object-fit:contain;background:repeating-conic-gradient(#ddd 0 25%,#fff 0 50%) 0 0/16px 16px;border-radius:8px}
+#modal p{margin:0;color:var(--mute);font-size:14px}
+label.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);padding:0 6px;cursor:pointer}
+label.chk input{width:16px;height:16px;accent-color:var(--ink)}
+@media(max-width:820px){.brand span,.hide-s,label.chk.hide-s,kbd{display:none}}
+@media(max-width:600px){.top{top:8px;left:8px;right:8px;gap:4px}.top button{padding:0 8px}.dock{bottom:8px;left:8px;right:8px;transform:none;max-width:none;flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start}.dock .sep,.lbl{display:none}.dock .grp,.sw{flex-wrap:nowrap;flex:none}.sw button,.pick{flex:none}#selbar{bottom:76px}#hint{top:auto;bottom:76px;border-radius:14px}}
+</style>
+</head>
+<body>
+<canvas id="board" aria-label="Piano di lavoro: trascina attraverso un foglio per strapparlo"></canvas>
+
+<header class="bar top">
+  <div class="brand">Strappo<span>laboratorio di forme</span></div>
+  <div class="seg" role="group" aria-label="Strumento">
+    <button id="mTear" class="on" aria-pressed="true">Strappa <kbd>T</kbd></button>
+    <button id="mMove" aria-pressed="false">Sposta <kbd>V</kbd></button>
+  </div>
+  <div class="grp">
+    <button id="undo" title="Annulla (Ctrl+Z)" aria-label="Annulla"><svg class="i" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button id="redo" title="Ripeti (Ctrl+Shift+Z)" aria-label="Ripeti"><svg class="i" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <span class="sep hide-s"></span>
+    <button id="snd" title="Suono dello strappo" aria-pressed="true"><svg class="i" viewBox="0 0 24 24"><path d="M11 5 6 9H3v6h3l5 4z"/><path id="sndw" d="M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12"/></svg></button>
+    <button id="bg" title="Cambia piano di lavoro"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 15 21 9"/></svg><span class="hide-s">Fondo</span></button>
+    <button id="clear" title="Svuota il tavolo"><span>Svuota</span></button>
+    <span class="sep hide-s"></span>
+    <label class="chk hide-s"><input type="checkbox" id="transp" checked> trasparente</label>
+    <button id="exp" class="primary"><svg class="i" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>PNG</button>
+  </div>
+</header>
+
+<div id="selbar" class="bar" hidden>
+  <button id="rl" title="Ruota a sinistra (Shift+R)" aria-label="Ruota a sinistra"><svg class="i" viewBox="0 0 24 24"><path d="M4 4v6h6"/><path d="M4.5 10A8 8 0 1 1 6 16"/></svg></button>
+  <button id="rr" title="Ruota a destra (R)" aria-label="Ruota a destra"><svg class="i" viewBox="0 0 24 24"><path d="M20 4v6h-6"/><path d="M19.5 10A8 8 0 1 0 18 16"/></svg></button>
+  <button id="fl" title="Rifletti (F)">Rifletti</button>
+  <button id="dup" title="Duplica (D)">Duplica</button>
+  <button id="del" title="Elimina (Canc)">Elimina</button>
+</div>
+
+<footer class="bar dock">
+  <span class="lbl">Nuovo foglio</span>
+  <div class="grp chips" id="fmts"></div>
+  <span class="sep"></span>
+  <div class="sw" id="sw"></div>
+  <label class="pick" title="Colore personalizzato"><input type="color" id="custom" value="#00a6a6" aria-label="Colore personalizzato"></label>
+</footer>
+
+<div id="hint">Trascina attraverso il foglio per strapparlo. Parti da fuori del bordo.</div>
+<div id="toast"></div>
+<div id="modal" hidden><div class="box"><img id="mimg" alt="Composizione esportata"><p>Il salvataggio diretto non è disponibile qui: tieni premuto o clic destro sull'immagine e scegli "Salva immagine".</p><button id="mclose" class="primary">Chiudi</button></div></div>
+
+<script>
+{
+const S = 2; // risoluzione interna dei fogli
+const cv = document.getElementById('board'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+let W = 0, H = 0, DPR = 1, dirty = true;
+let pieces = [], sel = null, mode = 'tear', undoS = [], redoS = [], anims = [];
+let tearPath = null, drag = null, spaceDown = false, lastWheel = 0, hintOn = true;
+
+const COLORS = [['Rosso','#e8432e'],['Arancio','#f28a1e'],['Giallo','#f6c515'],['Verde','#22965a'],['Blu','#1f57c3'],['Azzurro','#5fb8e6'],['Rosa','#f39ab8'],['Viola','#6e4bb0'],['Avana','#e9dcc0'],['Nero','#1d1c1a']];
+const FORMATS = [['A4',[0.707,1]],['Quadrato',[0.82,0.82]],['Striscia',[1.15,0.26]],['Piccolo',[0.42,0.55]]];
+const BGS = ['#e7e2d8','#faf8f4','#8d8a84','#1f1e1c'];
+let fmt = 0, bgi = 0;
+
+/* ---------- geometria ---------- */
+const toWorld = (p, lx, ly) => { const fx = lx * p.flip, c = Math.cos(p.rot), s = Math.sin(p.rot); return { x: p.x + c * fx - s * ly, y: p.y + s * fx + c * ly }; };
+const toLocal = (p, wx, wy) => { const dx = wx - p.x, dy = wy - p.y, c = Math.cos(p.rot), s = Math.sin(p.rot); return { x: (c * dx + s * dy) * p.flip, y: -s * dx + c * dy }; };
+function hit(p, x, y) {
+  const l = toLocal(p, x, y);
+  if (l.x < 0 || l.y < 0 || l.x >= p.w || l.y >= p.h) return false;
+  return p.a[Math.floor(l.y * S) * p.c.width + Math.floor(l.x * S)] > 40;
+}
+function topAt(x, y) { for (let i = pieces.length - 1; i >= 0; i--) if (hit(pieces[i], x, y)) return pieces[i]; return null; }
+function keepCenter(p, fn) { const a = toWorld(p, p.w / 2, p.h / 2); fn(); const b = toWorld(p, p.w / 2, p.h / 2); p.x += a.x - b.x; p.y += a.y - b.y; }
+
+function noise() {
+  const t = new Float32Array(512); for (let i = 0; i < 512; i++) t[i] = Math.random() * 2 - 1;
+  return x => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f), a = t[i & 511], b = t[(i + 1) & 511]; return a + (b - a) * u; };
+}
+function resample(pts, step) {
+  const out = [pts[0]]; let px = pts[0][0], py = pts[0][1], need = step;
+  for (let i = 1; i < pts.length; i++) {
+    const x = pts[i][0], y = pts[i][1]; let dx = x - px, dy = y - py, d = Math.hypot(dx, dy);
+    while (d >= need) { px += dx / d * need; py += dy / d * need; out.push([px, py]); dx = x - px; dy = y - py; d = Math.hypot(dx, dy); need = step; }
+    need -= d; px = x; py = y;
+  }
+  return out;
+}
+function smooth(p) { return p.map((q, i) => { if (i < 2 || i > p.length - 3) return q; let x = 0, y = 0; for (let k = -2; k <= 2; k++) { x += p[i + k][0]; y += p[i + k][1]; } return [x / 5, y / 5]; }); }
+function mix(hex, t) { // schiarisce verso il bianco dell'anima del cartoncino
+  const n = parseInt(hex.slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255, w = [248, 245, 238];
+  return `rgb(${Math.round(w[0] + (r - w[0]) * t)},${Math.round(w[1] + (g - w[1]) * t)},${Math.round(w[2] + (b - w[2]) * t)})`;
+}
+
+/* ---------- cartoncino ---------- */
+function paper(color, w, h) {
+  const c = document.createElement('canvas'); c.width = Math.round(w * S); c.height = Math.round(h * S);
+  const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, c.width, c.height);
+  const id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+  for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 9; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
+  g.putImageData(id, 0, 0);
+  g.lineWidth = .6 * S;
+  for (let i = 0; i < w * h / 700; i++) {
+    g.globalAlpha = .04 + Math.random() * .04; g.strokeStyle = Math.random() < .55 ? '#fff' : '#000';
+    const x = Math.random() * c.width, y = Math.random() * c.height, a = Math.random() * 6.28, l = (4 + Math.random() * 12) * S;
+    g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a) * l / 2 + (Math.random() - .5) * 5 * S, y + Math.sin(a) * l / 2 + (Math.random() - .5) * 5 * S, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  g.globalAlpha = 1;
+  return c;
+}
+function addSheet(color) {
+  pushUndo();
+  const u = Math.min(H * 0.62, W * 0.78), [fw, fh] = FORMATS[fmt][1];
+  let w = u * fw, h = u * fh; const k = Math.min(1, (W * 0.86) / w); w *= k; h *= k;
+  const off = pieces.length ? (Math.random() - .5) * 60 : 0;
+  const p = { c: paper(color, w, h), w: 0, h: 0, x: 0, y: 0, rot: (Math.random() - .5) * 0.05, flip: 1, color };
+  p.w = p.c.width / S; p.h = p.c.height / S; p.a = new Uint8Array(p.c.width * p.c.height).fill(255);
+  const cx = W / 2 + off, cy = H / 2 + 10 + off; p.x = cx; p.y = cy;
+  const ctr = toWorld(p, p.w / 2, p.h / 2); p.x += cx - ctr.x; p.y += cy - ctr.y;
+  pieces.push(p); select(mode === 'move' ? p : null); dirty = true;
+}
+
+/* ---------- etichettatura componenti ---------- */
+function label(d, w, h) {
+  const N = w * h, lab = new Int32Array(N), st = new Int32Array(N), cnt = [0]; let n = 0;
+  for (let i = 0; i < N; i++) {
+    if (lab[i] || d[i * 4 + 3] <= 40) continue;
+    n++; let sp = 0, area = 0; st[sp++] = i; lab[i] = n;
+    while (sp) {
+      const j = st[--sp], x = j % w; area++;
+      if (x > 0 && !lab[j - 1] && d[(j - 1) * 4 + 3] > 40) { lab[j - 1] = n; st[sp++] = j - 1; }
+      if (x < w - 1 && !lab[j + 1] && d[(j + 1) * 4 + 3] > 40) { lab[j + 1] = n; st[sp++] = j + 1; }
+      if (j >= w && !lab[j - w] && d[(j - w) * 4 + 3] > 40) { lab[j - w] = n; st[sp++] = j - w; }
+      if (j < N - w && !lab[j + w] && d[(j + w) * 4 + 3] > 40) { lab[j + w] = n; st[sp++] = j + w; }
+    }
+    cnt.push(area);
+  }
+  for (let i = 0; i < N; i++) { // pixel semitrasparenti del bordo: al vicino
+    if (lab[i] || !d[i * 4 + 3]) continue;
+    const x = i % w; lab[i] = (x > 0 && lab[i - 1]) || (x < w - 1 && lab[i + 1]) || (i >= w && lab[i - w]) || (i < N - w && lab[i + w]) || 0;
+  }
+  return { lab, n, cnt };
+}
+
+/* ---------- lo strappo ---------- */
+function tear(p, path) {
+  const cw = p.c.width, ch = p.c.height;
+  let pts = path.map(q => { const l = toLocal(p, q.x, q.y); return [l.x * S, l.y * S]; });
+  if (pts.length < 2) return false;
+  pts = resample(pts, 3 * S); if (pts.length < 4) return false;
+  for (let k = 0; k < 3; k++) pts = smooth(pts);
+  const L = Math.hypot(cw, ch) + 30 * S, step = 3 * S;
+  const ext = end => {
+    const n = pts.length, a = end ? pts[n - 1] : pts[0], b = end ? pts[Math.max(0, n - 7)] : pts[Math.min(n - 1, 6)];
+    let ang = Math.atan2(a[1] - b[1], a[0] - b[0]), x = a[0], y = a[1]; const k = (Math.random() - .5) * 0.0012, out = [];
+    for (let s = 0; s < L; s += step) { ang += k * 3 + (Math.random() - .5) * 0.012; x += Math.cos(ang) * step; y += Math.sin(ang) * step; out.push([x, y]); }
+    return out;
+  };
+  const J0 = ext(false).reverse().concat(pts, ext(true)), N = J0.length;
+  const n1 = noise(), n2 = noise(), n3 = noise(), n4 = noise(), n5 = noise(), n6 = noise();
+  const band = (3 + Math.random() * 6) * S, bias = (Math.random() < .5 ? -1 : 1) * (0.35 + Math.random() * 0.45);
+  const J = [], J2 = []; let s = 0;
+  for (let i = 0; i < N; i++) {
+    if (i) s += Math.hypot(J0[i][0] - J0[i - 1][0], J0[i][1] - J0[i - 1][1]);
+    const a = J0[Math.max(0, i - 1)], b = J0[Math.min(N - 1, i + 1)], tl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = -(b[1] - a[1]) / tl, ny = (b[0] - a[0]) / tl, u = s / S;
+    const dsp = (3 * n1(u / 55) + 1.3 * n2(u / 13) + .55 * n3(u / 3.5) + (Math.random() - .5) * .5) * S;
+    const x = J0[i][0] + nx * dsp, y = J0[i][1] + ny * dsp; J.push([x, y]);
+    const side = Math.tanh((n5(u / 220) + bias) * 3);
+    const w = band * Math.max(.08, Math.min(1, .6 + .7 * n4(u / 70))) * side;
+    const j = (.9 * n6(u / 2.2) + (Math.random() - .5) * .7) * S * Math.min(1, Math.abs(w) / (2 * S)) * Math.sign(w);
+    J2.push([x + nx * (w + j), y + ny * (w + j)]);
+  }
+  const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+  const g = c.getContext('2d'); g.drawImage(p.c, 0, 0);
+  g.globalCompositeOperation = 'source-atop';
+  g.beginPath(); g.moveTo(J[0][0], J[0][1]); for (const q of J) g.lineTo(q[0], q[1]); for (let i = N - 1; i >= 0; i--) g.lineTo(J2[i][0], J2[i][1]); g.closePath();
+  g.fillStyle = mix(p.color, .1); g.fill();
+  g.lineWidth = .5 * S;
+  for (let i = 0; i < N; i += 2) { // fibre dentro la fascia bianca
+    const a = J[i], b = J2[i], t = Math.random(), x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t;
+    g.strokeStyle = Math.random() < .7 ? 'rgba(255,255,255,.7)' : 'rgba(120,110,95,.12)';
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + (Math.random() - .5) * 3.5 * S, y + (Math.random() - .5) * 3.5 * S); g.stroke();
+  }
+  g.strokeStyle = 'rgba(0,0,0,.15)'; g.lineWidth = .7 * S; g.beginPath(); J2.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.stroke();
+  g.globalCompositeOperation = 'destination-out'; g.strokeStyle = '#000'; g.lineJoin = g.lineCap = 'round'; g.lineWidth = 3;
+  g.beginPath(); J.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.stroke();
+
+  const d = g.getImageData(0, 0, cw, ch).data, { lab, n } = label(d, cw, ch);
+  const bb = []; for (let k = 1; k <= n; k++) bb[k] = [1e9, 1e9, -1, -1, 0, 0, 0];
+  for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
+    const k = lab[y * cw + x]; if (!k) continue; const b = bb[k];
+    if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; b[4] += x; b[5] += y; b[6]++;
+  }
+  const keep = []; for (let k = 1; k <= n; k++) if (bb[k][6] >= 60 * S * S) keep.push(k);
+  if (keep.length < 2) return false;
+
+  pushUndo();
+  const out = keep.map(k => {
+    const [x0, y0, x1, y1, sx, sy, cnt] = bb[k], bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    const nc = document.createElement('canvas'); nc.width = bw; nc.height = bh;
+    const ng = nc.getContext('2d'), img = ng.createImageData(bw, bh), od = img.data, al = new Uint8Array(bw * bh);
+    for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) {
+      const si = (y + y0) * cw + x + x0; if (lab[si] !== k) continue;
+      const di = y * bw + x; od.set(d.subarray(si * 4, si * 4 + 4), di * 4); al[di] = d[si * 4 + 3];
+    }
+    ng.putImageData(img, 0, 0);
+    const o = toWorld(p, x0 / S, y0 / S), q = { c: nc, a: al, w: bw / S, h: bh / S, x: o.x, y: o.y, rot: p.rot, flip: p.flip, color: p.color };
+    // spinta: allontana il pezzo dalla linea di strappo
+    const cx = sx / cnt, cy = sy / cnt; let best = 1e18, bx = 0, by = 0;
+    for (let i = 0; i < N; i += 2) { const dd = (J[i][0] - cx) ** 2 + (J[i][1] - cy) ** 2; if (dd < best) { best = dd; bx = J[i][0]; by = J[i][1]; } }
+    let vx = (cx - bx) * p.flip, vy = cy - by; const vl = Math.hypot(vx, vy) || 1, m = 4 + Math.random() * 5;
+    vx = vx / vl * m; vy = vy / vl * m; const co = Math.cos(p.rot), si = Math.sin(p.rot);
+    anims.push({ p: q, x0: q.x, y0: q.y, dx: co * vx - si * vy, dy: si * vx + co * vy, dr: (Math.random() - .5) * 0.05, t0: performance.now(), dur: 260 });
+    return q;
+  });
+  const idx = pieces.indexOf(p); pieces.splice(idx, 1, ...out);
+  if (sel === p) select(null);
+  dirty = true; return true;
+}
+
+/* ---------- storia ---------- */
+const snap = () => pieces.map(p => ({ ...p }));
+function pushUndo() { undoS.push(snap()); if (undoS.length > 80) undoS.shift(); redoS = []; ui(); }
+function undo() { if (!undoS.length) return; redoS.push(snap()); pieces = undoS.pop(); anims = []; select(null); dirty = true; ui(); }
+function redo() { if (!redoS.length) return; undoS.push(snap()); pieces = redoS.pop(); anims = []; select(null); dirty = true; ui(); }
+function ui() { $('undo').disabled = !undoS.length; $('redo').disabled = !redoS.length; }
+
+/* ---------- disegno ---------- */
+function resize() { DPR = Math.min(2, devicePixelRatio || 1); W = innerWidth; H = innerHeight; cv.width = W * DPR; cv.height = H * DPR; dirty = true; }
+function render(g, list, shadow) {
+  for (const p of list) {
+    g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(p.flip, 1);
+    if (shadow) { g.shadowColor = 'rgba(35,25,10,.24)'; g.shadowBlur = 7; g.shadowOffsetY = 3; }
+    g.drawImage(p.c, 0, 0, p.w, p.h); g.restore();
+  }
+}
+function frame(t) {
+  if (anims.length) {
+    anims = anims.filter(a => {
+      const k = Math.min(1, (t - a.t0) / a.dur), e = 1 - (1 - k) ** 3, p = a.p;
+      if (a.r0 === undefined) a.r0 = p.rot;
+      p.x = a.x0; p.y = a.y0; p.rot = a.r0; keepCenter(p, () => { p.rot = a.r0 + a.dr * e; });
+      p.x += a.dx * e; p.y += a.dy * e; if (k >= 1) { a.p.x0 = 0; } return k < 1;
+    });
+    dirty = true;
+  }
+  if (dirty) {
+    dirty = false;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, W, H);
+    render(ctx, pieces, true);
+    if (sel && mode === 'move') {
+      ctx.save(); ctx.translate(sel.x, sel.y); ctx.rotate(sel.rot); ctx.scale(sel.flip, 1);
+      ctx.setLineDash([5, 4]); ctx.lineWidth = 1.5; ctx.strokeStyle = bgi === 3 ? '#fff' : '#1d1b18';
+      ctx.strokeRect(-4, -4, sel.w + 8, sel.h + 8); ctx.restore();
+    }
+    if (tearPath && tearPath.length > 1) {
+      ctx.save(); ctx.lineJoin = ctx.lineCap = 'round';
+      ctx.beginPath(); tearPath.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y));
+      ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.setLineDash([6, 5]); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke(); ctx.restore();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- suono ---------- */
+let AC = null, gain = null, bp = null, sound = true;
+function audioInit() {
+  if (!sound) return;
+  try {
+    if (!AC) {
+      AC = new (window.AudioContext || window.webkitAudioContext)();
+      const len = AC.sampleRate * 2, buf = AC.createBuffer(1, len, AC.sampleRate), b = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) b[i] = (Math.random() * 2 - 1) * (Math.random() < .07 ? 1 : .3);
+      const src = AC.createBufferSource(); src.buffer = buf; src.loop = true;
+      bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2500; bp.Q.value = .9;
+      gain = AC.createGain(); gain.gain.value = 0; src.connect(bp).connect(gain).connect(AC.destination); src.start();
+    }
+    if (AC.state === 'suspended') AC.resume();
+  } catch (e) { AC = null; }
+}
+function rip(v) { if (!AC || !sound) return; const t = AC.currentTime; gain.gain.setTargetAtTime(Math.min(.55, v) * (.5 + Math.random() * .7), t, .015); bp.frequency.setTargetAtTime(1600 + Math.random() * 2800, t, .02); }
+function ripStop(snapIt) {
+  if (!AC) return; const t = AC.currentTime;
+  if (snapIt && sound) { gain.gain.cancelScheduledValues(t); gain.gain.setValueAtTime(.6, t); bp.frequency.setValueAtTime(3200, t); }
+  gain.gain.setTargetAtTime(0, t + (snapIt ? .03 : 0), .05);
+}
+
+/* ---------- input ---------- */
+const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, t: performance.now() }; };
+const moving = () => mode === 'move' || spaceDown;
+cv.addEventListener('pointerdown', e => {
+  if (e.button > 0) return;
+  cv.setPointerCapture(e.pointerId); const q = pos(e);
+  if (moving()) {
+    const p = topAt(q.x, q.y); select(p);
+    if (p) { pieces.splice(pieces.indexOf(p), 1); pieces.push(p); drag = { p, sx: q.x, sy: q.y, ox: p.x, oy: p.y, moved: false }; cv.classList.add('grabbing'); }
+    dirty = true;
+  } else { audioInit(); tearPath = [q]; }
+});
+cv.addEventListener('pointermove', e => {
+  const q = pos(e);
+  if (drag) {
+    const dx = q.x - drag.sx, dy = q.y - drag.sy;
+    if (!drag.moved && Math.hypot(dx, dy) > 2) { drag.moved = true; const p = drag.p, x = p.x, y = p.y; p.x = drag.ox; p.y = drag.oy; pushUndo(); p.x = x; p.y = y; }
+    if (drag.moved) { drag.p.x = drag.ox + dx; drag.p.y = drag.oy + dy; dirty = true; }
+  } else if (tearPath) {
+    const l = tearPath[tearPath.length - 1], dd = Math.hypot(q.x - l.x, q.y - l.y);
+    if (dd > 2) { tearPath.push(q); dirty = true; if (topAt(q.x, q.y)) rip(dd / Math.max(8, q.t - l.t) * .35); else rip(0); }
+  }
+});
+function up() {
+  if (drag) { drag = null; cv.classList.remove('grabbing'); }
+  if (tearPath) {
+    const path = tearPath; tearPath = null; dirty = true; let done = false;
+    if (path.length > 3) {
+      const dense = []; for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 3); for (let k = 0; k < n; k++) dense.push({ x: a.x + (b.x - a.x) * k / n, y: a.y + (b.y - a.y) * k / n }); }
+      for (let i = pieces.length - 1; i >= 0 && !done; i--) if (dense.some(q => hit(pieces[i], q.x, q.y))) { done = tear(pieces[i], path); break; }
+    }
+    ripStop(done);
+    if (done && hintOn) { hintOn = false; $('hint').hidden = true; }
+  }
+}
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('wheel', e => {
+  if (!moving()) return; const q = pos(e), p = sel && hit(sel, q.x, q.y) ? sel : topAt(q.x, q.y); if (!p) return;
+  e.preventDefault(); const now = performance.now(); if (now - lastWheel > 500) pushUndo(); lastWheel = now;
+  keepCenter(p, () => { p.rot += Math.max(-.2, Math.min(.2, e.deltaY * .0025)); }); select(p); dirty = true;
+}, { passive: false });
+
+function select(p) { sel = p; $('selbar').hidden = !(p && mode === 'move'); dirty = true; }
+function setMode(m) {
+  mode = m; $('mTear').classList.toggle('on', m === 'tear'); $('mMove').classList.toggle('on', m === 'move');
+  $('mTear').setAttribute('aria-pressed', m === 'tear'); $('mMove').setAttribute('aria-pressed', m === 'move');
+  cv.classList.toggle('move', m === 'move'); if (m === 'tear') select(null); else select(sel);
+  if (hintOn) $('hint').textContent = m === 'tear' ? 'Trascina attraverso il foglio per strapparlo. Parti da fuori del bordo.' : 'Trascina i pezzi per comporli. Rotella del mouse per ruotarli.';
+}
+const act = {
+  rot(d) { if (!sel) return; pushUndo(); keepCenter(sel, () => { sel.rot += d; }); dirty = true; },
+  flip() { if (!sel) return; pushUndo(); keepCenter(sel, () => { sel.flip *= -1; }); dirty = true; },
+  dup() { if (!sel) return; pushUndo(); const q = { ...sel, x: sel.x + 18, y: sel.y + 18 }; pieces.push(q); select(q); },
+  del() { if (!sel) return; pushUndo(); pieces.splice(pieces.indexOf(sel), 1); select(null); }
+};
+$('mTear').onclick = () => setMode('tear'); $('mMove').onclick = () => setMode('move');
+$('undo').onclick = undo; $('redo').onclick = redo;
+$('rl').onclick = () => act.rot(-Math.PI / 12); $('rr').onclick = () => act.rot(Math.PI / 12);
+$('fl').onclick = act.flip; $('dup').onclick = act.dup; $('del').onclick = act.del;
+$('clear').onclick = () => { if (!pieces.length) return; pushUndo(); pieces = []; select(null); toast('Tavolo svuotato. Ctrl+Z per tornare indietro'); };
+$('snd').onclick = () => { sound = !sound; $('snd').setAttribute('aria-pressed', sound); $('sndw').style.display = sound ? '' : 'none'; if (!sound) ripStop(); };
+$('bg').onclick = () => { bgi = (bgi + 1) % BGS.length; document.body.style.background = BGS[bgi]; dirty = true; };
+
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+  if (mod && k === 'y') { e.preventDefault(); redo(); return; }
+  if (mod) return;
+  if (k === ' ' && !spaceDown) { spaceDown = true; cv.classList.add('move'); e.preventDefault(); }
+  else if (k === 't') setMode('tear'); else if (k === 'v' || k === 'm') setMode('move');
+  else if (k === 'r') act.rot(e.shiftKey ? -Math.PI / 12 : Math.PI / 12);
+  else if (k === 'f') act.flip(); else if (k === 'd') act.dup();
+  else if (k === 'delete' || k === 'backspace') { e.preventDefault(); act.del(); }
+  else if (k === 'escape') select(null);
+});
+addEventListener('keyup', e => { if (e.key === ' ') { spaceDown = false; cv.classList.toggle('move', mode === 'move'); } });
+
+/* ---------- dock ---------- */
+$('fmts').innerHTML = FORMATS.map((f, i) => `<button data-i="${i}" class="${i === fmt ? 'on' : ''}">${f[0]}</button>`).join('');
+$('fmts').onclick = e => { const b = e.target.closest('button'); if (!b) return; fmt = +b.dataset.i; [...$('fmts').children].forEach((c, i) => c.classList.toggle('on', i === fmt)); };
+$('sw').innerHTML = COLORS.map(c => `<button style="background:${c[1]}" data-c="${c[1]}" title="Foglio ${c[0]}" aria-label="Nuovo foglio ${c[0]}"></button>`).join('');
+$('sw').onclick = e => { const b = e.target.closest('button'); if (b) addSheet(b.dataset.c); };
+$('custom').addEventListener('change', e => addSheet(e.target.value));
+
+/* ---------- esporta ---------- */
+let downloads = null;
+(async () => { try { if (window.claude && window.claude.use) downloads = await window.claude.use('downloads'); } catch (e) { downloads = null; } })();
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('show'), 2200); }
+$('exp').onclick = () => {
+  if (!pieces.length) { toast('Il tavolo è vuoto'); return; }
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const p of pieces) for (const [lx, ly] of [[0, 0], [p.w, 0], [0, p.h], [p.w, p.h]]) { const w = toWorld(p, lx, ly); x0 = Math.min(x0, w.x); y0 = Math.min(y0, w.y); x1 = Math.max(x1, w.x); y1 = Math.max(y1, w.y); }
+  const tr = $('transp').checked, pad = tr ? 4 : 40, sc = Math.min(S, 8000 / Math.max(x1 - x0 + 2 * pad, y1 - y0 + 2 * pad));
+  const c = document.createElement('canvas'); c.width = Math.ceil((x1 - x0 + 2 * pad) * sc); c.height = Math.ceil((y1 - y0 + 2 * pad) * sc);
+  const g = c.getContext('2d'); if (!tr) { g.fillStyle = BGS[bgi]; g.fillRect(0, 0, c.width, c.height); }
+  g.scale(sc, sc); g.translate(pad - x0, pad - y0); render(g, pieces, !tr);
+  c.toBlob(async blob => {
+    if (!blob) return; const name = 'strappo-' + new Date().toLocaleString('sv').replace(/[-: ]/g, '').slice(0, 12) + '.png';
+    if (downloads) {
+      try { await downloads.save({ filename: name, data: blob }); toast('Immagine salvata'); return; }
+      catch (err) { if (err && (err.code === 'declined' || err.code === 'rate_limited')) return; }
+    }
+    const url = URL.createObjectURL(blob);
+    if (window.top === window) { // aperto in locale: download diretto
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000); toast('Immagine scaricata'); return;
+    }
+    $('mimg').src = url; $('modal').hidden = false;
+  }, 'image/png');
+};
+$('mclose').onclick = () => { $('modal').hidden = true; URL.revokeObjectURL($('mimg').src); };
+
+/* ---------- avvio ---------- */
+addEventListener('resize', resize); resize(); ui();
+addSheet(COLORS[0][1]); undoS = []; ui();
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>
